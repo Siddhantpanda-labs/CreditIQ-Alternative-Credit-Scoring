@@ -7,7 +7,6 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
 from scorer import score_applicant
 
 # ── Page config ───────────────────────────────────────────────────────────
@@ -202,6 +201,12 @@ def feature_importance_chart(top_features, feature_values):
         "income_m6_vs_m1":      "Income growth (6m)",
         "savings_trend":        "Savings trend",
         "upi_txn":              "Transaction activity",
+        "late_income_ratio":    "Late vs early income",
+        "income_shock_down":    "Income shock (downside)",
+        "income_mom_volatility": "Income month-to-month vol.",
+        "expense_burstiness":   "Expense swing (burstiness)",
+        "net_cashflow_volatility": "Net cashflow volatility",
+        "savings_claim_gap":    "Claimed vs actual savings gap",
     }
     friendly = [name_map.get(l, l) for l in labels]
     colors = ["#6c63ff"] * len(importances)
@@ -466,6 +471,12 @@ tips      = result["improvement_tips"]
 rules     = result["hard_rules"]
 top_feats = result["top_features"]
 m_probs   = result["model_probs"]
+disc      = result.get("model_disagreement")
+conf_band = result.get("confidence_band", "")
+shap_pos  = result.get("shap_positive") or []
+shap_neg  = result.get("shap_negative") or []
+cfacts    = result.get("counterfactuals") or []
+p_uncal   = result.get("prob_default_uncalibrated")
 
 # ═══════════════════════════════════════════════════════════════
 # ROW 1 — Score + Gauge + Loan + Model agreement
@@ -527,6 +538,67 @@ with r1c3:
     st.plotly_chart(model_confidence_chart(m_probs), use_container_width=True,
                     config={"displayModeBar": False})
     st.caption("Individual model scores — all three should agree for high confidence")
+
+
+# ═══════════════════════════════════════════════════════════════
+# ROW 1b — Uncertainty, calibration, SHAP, counterfactuals
+# ═══════════════════════════════════════════════════════════════
+st.markdown("---")
+st.markdown('<p class="section-title">Uncertainty, calibration & SHAP</p>', unsafe_allow_html=True)
+u1, u2, u3 = st.columns(3)
+
+def _shap_label(name):
+    nm = {
+        "bill_score": "Bill payment score",
+        "savings_ratio_avg": "Avg savings ratio",
+        "fraud_risk": "Fraud risk",
+        "late_income_ratio": "Late vs early income",
+        "expense_burstiness": "Expense burstiness",
+        "net_cashflow_volatility": "Net cashflow vol.",
+        "savings_claim_gap": "Savings claim gap",
+    }
+    return nm.get(name, name.replace("_", " "))
+
+with u1:
+    if disc is not None:
+        st.metric("Across-model disagreement (std of p_default)", f"{disc:.3f}")
+        st.caption(
+            f"Agreement band: **{conf_band}** — lower std means the three base models agree."
+        )
+    if p_uncal is not None:
+        st.caption(
+            f"Stacked (pre-calibration) default p: **{p_uncal:.3f}** vs calibrated **{result['prob_default']:.3f}**"
+        )
+    if result.get("decision_threshold_note"):
+        st.caption(result["decision_threshold_note"])
+
+with u2:
+    st.markdown("**SHAP — increases default risk**")
+    if not shap_pos:
+        st.caption("Install `shap` for per-applicant SHAP (see requirements.txt).")
+    else:
+        for fname, val in shap_pos:
+            st.markdown(f"• {_shap_label(fname)}: `{val:+.3f}`")
+
+with u3:
+    st.markdown("**SHAP — decreases default risk**")
+    if not shap_neg:
+        st.caption("—")
+    else:
+        for fname, val in shap_neg:
+            st.markdown(f"• {_shap_label(fname)}: `{val:+.3f}`")
+
+if cfacts:
+    st.markdown("**What-if scenarios (re-scored)**")
+    cols = st.columns(min(len(cfacts), 3))
+    for i, cf in enumerate(cfacts):
+        with cols[i % len(cols)]:
+            d = cf.get("delta", 0)
+            st.info(
+                f"{cf['label']}\n\n"
+                f"Projected score: **{cf['credit_score']}** "
+                f"({d:+d} vs current)"
+            )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -615,6 +687,6 @@ with r3c2:
 st.markdown("---")
 st.caption(
     "CreditIQ — Academic demo project. "
-    "Ensemble model: Logistic Regression + Random Forest + Gradient Boosting. "
-    "Score range 300–900. Not for commercial use."
+    "Stacked ensemble (LR + RF + booster) with isotonic calibration, cost-sensitive threshold, "
+    "SHAP explanations, and sequence-based features. Score range 300–900. Not for commercial use."
 )

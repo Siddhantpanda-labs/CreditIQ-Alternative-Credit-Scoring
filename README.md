@@ -29,6 +29,23 @@ The app opens at http://localhost:8501
 
 ---
 
+## Model enhancements (audit follow-through)
+
+| Area | What changed |
+|------|----------------|
+| Calibration | Isotonic regression on out-of-fold stacked scores |
+| Stacking | Meta logistic regression on `[p_lr, p_rf, p_xgb]` trained on OOF predictions |
+| Uncertainty | Std and range across base default probabilities + a simple confidence band |
+| Time / behaviour | Extra signals: late income ratio, income shock, MoM volatility, expense burstiness, net cashflow volatility, savings claim gap |
+| Explainability | Per-applicant SHAP from the tree booster; simple what-if re-scores |
+| Decision | Cost-sensitive threshold (tunable FP vs FN weights) on **calibrated** probabilities |
+| Rules | Hard-rule cutoffs (`bill_score`, `fraud_risk`, `deficit_months`, savings floor) from training quantiles |
+| Ops hooks | `monitoring.py` — PSI helper + retrain checklist (batch / notebook use) |
+
+Re-run `python train_model.py` after pulling changes so `models/ensemble.pkl` matches the new `feature_cols`.
+
+---
+
 ## Deploy on Streamlit Community Cloud
 
 The app needs `models/ensemble.pkl` in the repo (this project includes it after training) so the cloud instance does not need to run `train_model.py`.
@@ -39,7 +56,7 @@ The app needs `models/ensemble.pkl` in the repo (this project includes it after 
 4. Set **Main file path** to `app.py`.
 5. Click **Deploy**. Streamlit installs `requirements.txt` and runs `streamlit run app.py`.
 
-If the build fails, open **Manage app → Logs** and confirm Python can import `xgboost` and `plotly` (they are listed in `requirements.txt`).
+If the build fails, open **Manage app → Logs** and confirm Python can import `xgboost`, `plotly`, and `shap` (they are listed in `requirements.txt`).
 
 ---
 
